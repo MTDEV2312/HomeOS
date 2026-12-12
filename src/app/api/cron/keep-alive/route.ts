@@ -24,8 +24,8 @@ function isValidBearerToken(authHeader: string | null, secret: string): boolean 
 }
 
 /**
- * Scheduled Vercel Cron endpoint (every 3 days) that executes an RLS-isolated Postgres query
- * to prevent Supabase Free tier projects from pausing due to inactivity.
+ * Scheduled Vercel Cron endpoint (3x daily) that executes a real 1-row Postgres query
+ * against `public.keep_alive` to prevent Supabase Free tier projects from pausing due to inactivity.
  */
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -77,17 +77,27 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const { error } = await supabase.from('households').select('id').limit(1);
+    const { data, error } = await supabase
+      .from('keep_alive')
+      .select('id, status, updated_at')
+      .eq('id', 1)
+      .limit(1);
 
-    if (error) {
-      console.error('[cron/keep-alive] Supabase ping failed:', error.code ?? 'unknown');
+    if (error || !data || data.length === 0) {
+      console.error(
+        '[cron/keep-alive] Supabase ping failed:',
+        error?.code ?? 'empty_result'
+      );
       return NextResponse.json(
         { ok: false },
         { status: 502, headers: NO_STORE_HEADERS }
       );
     }
 
-    return NextResponse.json({ ok: true }, { status: 200, headers: NO_STORE_HEADERS });
+    return NextResponse.json(
+      { ok: true, heartbeat: data[0].id },
+      { status: 200, headers: NO_STORE_HEADERS }
+    );
   } catch {
     console.error('[cron/keep-alive] Unexpected error during ping');
     return NextResponse.json(
