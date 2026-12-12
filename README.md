@@ -1,70 +1,77 @@
-# 🏠 HomeOS - Mini ERP Familiar
+# HomeOS
 
+Mini ERP familiar multi-tenant construido con Next.js, Supabase y Vercel. Permite gestionar finanzas, tareas, listas de compras, inventario, mantenimiento y documentos del hogar con aislamiento total de datos mediante Row Level Security (RLS).
 
-HomeOS no es solo otra aplicación de tareas. Es un ecosistema diseñado bajo principios de **Arquitectura Limpia** y **Multi-tenancy**, optimizado para ejecutarse de forma eficiente sobre el plan gratuito de **InsForge**. Aquí no se trata de "picar código", se trata de construir una solución escalable y mantenible.
+## Stack Tecnológico
 
----
+| Capa | Tecnología |
+| --- | --- |
+| Framework y UI | Next.js 16 (`^16.4.1`, App Router) + React 19 + TypeScript 5 |
+| Backend as a Service | Supabase (`@supabase/supabase-js` `2.119.2`: PostgreSQL, PostgREST, RLS, Auth, Storage, Realtime) |
+| Estilos y componentes | Tailwind CSS 4 (`^4.3.3`), `next-themes`, Lucide React |
+| Validación y utilidades | Zod 4 (`4.4.0`), Recharts 3, SheetJS (`xlsx`), `qrcode`, generación de reportes PDF |
+| Correo de soporte | Resend (`/api/support`) |
+| Runtime y paquetes | Node.js `24.15.0` (`.nvmrc`) + `pnpm@12.6.0` |
+| Hosting y automatización | Vercel + Vercel Cron Jobs (`vercel.json`) |
 
-## 🚀 Tech Stack (Modern & Robust)
+## Módulos y Características Principales
 
-*   **Core**: [Next.js 15.1](https://nextjs.org/) (App Router) + [React 19](https://react.dev/)
-*   **Backend as a Service**: [InsForge SDK](https://insforge.com/) (Auth, DB, Realtime, Storage, Functions)
-*   **Validación**: [Zod](https://zod.dev/) (Type-safe schemas)
-*   **Estilos**: [Tailwind CSS 3.4](https://tailwindcss.com/) (Atomic Design principles)
-*   **Iconografía**: [Lucide React](https://lucide.dev/)
-*   **Lenguaje**: [TypeScript](https://www.typescriptlang.org/) (Strict mode)
+- **Autenticación segura (Supabase Auth):** registro, inicio de sesión, verificación por email/OTP, recuperación y restablecimiento de contraseña.
+- **Multi-tenancy y roles por hogar:** aislamiento de datos con RLS (`households`, `household_members`), roles de propietario, administrador y miembro, e invitaciones mediante código o QR (`/invite/[code]`).
+- **Finanzas del hogar:** registro de gastos por categoría, presupuestos mensuales y reportes exportables en PDF y Excel.
+- **Operación diaria:** gestión de tareas con comentarios y listas de compras compartidas.
+- **Activos e inventario:** catálogo de inventario, activos del hogar, calendario y registros de mantenimiento.
+- **Documentos y archivos:** almacenamiento en Supabase Storage (buckets `avatars` y `household-documents`) protegido por políticas RLS.
+- **Tiempo real y experiencia de uso:** sincronización instantánea entre miembros con Supabase Realtime (`postgres_changes`), modo claro/oscuro y diseño responsivo.
 
----
-
-## ✨ Características Principales
-
-*   **🔐 Autenticación Segura**: Flujo completo de registro, inicio de sesión y verificación de email mediante OTP.
-*   **🏠 Sistema de Hogares (Multi-tenancy)**: Aislamiento total de datos. Un usuario puede crear un hogar o unirse a uno existente mediante códigos de invitación o QR.
-*   **👥 Roles y Permisos**: Implementación de RLS (Row Level Security) para distinguir entre Propietarios, Administradores y Miembros.
-*   **🌗 Interfaz Premium**: Modo oscuro/claro persistente con transiciones suaves y layout responsivo.
-*   **⚡ Tiempo Real**: Sincronización instantánea de datos entre miembros del hogar.
-
----
-
-## 🏗️ Estructura del Proyecto
+## Estructura del Proyecto
 
 ```text
 src/
-├── app/            # Rutas y layouts (Next.js App Router)
-├── components/     # Componentes de UI (Atómicos y Moleculares)
-├── lib/            # Contextos, Clientes y Configuraciones (Core Logic)
-├── services/       # Lógica de comunicación con el backend (Data Access Layer)
-└── validations/    # Esquemas de Zod para integridad de datos
+├── app/            # Rutas, layouts y API routes (/api/support, /api/cron/keep-alive)
+├── components/     # Componentes reutilizables de UI
+├── context/        # Contextos globales de UI (tema, notificaciones, toasts)
+├── data/           # Contenido estático (centro de ayuda)
+├── lib/            # Cliente Supabase, auth/hogar, validaciones Zod y generación PDF
+├── screens/        # Pantallas públicas, autenticación y módulos del dashboard
+└── services/       # Capa de acceso a datos con Supabase
+vercel.json         # Programación de Vercel Cron Jobs (keep-alive)
 ```
 
----
+## Configuración e Instalación
 
-## 🛠️ Configuración e Instalación
+1. Clonar el repositorio:
+   ```bash
+   git clone https://github.com/MTDEV2312/HomeOS.git
+   cd HomeOS
+   ```
+2. Usar Node.js `24.15.0` (según `.nvmrc`) y `pnpm@12.6.0`.
+3. Instalar dependencias:
+   ```bash
+   pnpm install
+   ```
+4. Copiar `.env.example` a `.env.local` y completar las variables de entorno requeridas.
+5. Iniciar el servidor de desarrollo:
+   ```bash
+   pnpm dev
+   ```
 
-1.  **Clonar el repositorio**:
-    ```bash
-    git clone <url-del-repo>
-    cd Erp_Personal
-    ```
+## Variables de Entorno
 
-2.  **Usar Node 24.15.0** (ver `.nvmrc`).
+| Variable | Uso | Descripción |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Requerida | URL del proyecto en Supabase. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Requerida | Clave pública (publishable) de Supabase. |
+| `CRON_SECRET` | Producción | Secreto Bearer (mínimo 16 caracteres) que valida las llamadas de Vercel Cron a `/api/cron/keep-alive`. |
+| `RESEND_API_KEY` | Opcional | API key de Resend para el formulario de soporte (`/api/support`). |
+| `SUPPORT_EMAIL` | Opcional | Dirección de destino para los correos de soporte. |
+| `SUPPORT_FROM_EMAIL` | Opcional | Dirección remitente verificada en Resend. |
 
-3.  **Instalar dependencias**:
-    ```bash
-    pnpm install
-    ```
+## Scripts Disponibles
 
-4.  **Configurar variables de entorno**:
-    Crea un archivo `.env` en la raíz con tus credenciales de InsForge:
-    ```env
-    NEXT_PUBLIC_INSFORGE_URL=URL_DE_INSFORGE
-    NEXT_PUBLIC_INSFORGE_ANON_KEY=TU_ANON_KEY
-    ```
-
-5.  **Correr en desarrollo**:
-    ```bash
-    pnpm dev
-    ```
-
----
-
+| Comando | Descripción |
+| --- | --- |
+| `pnpm dev` | Inicia el servidor de desarrollo (`next dev`). |
+| `pnpm build` | Genera el build de producción (`next build`). |
+| `pnpm start` | Ejecuta el servidor de producción (`next start`). |
+| `pnpm lint` | Ejecuta linting estricto (`eslint . --max-warnings=0`). |
