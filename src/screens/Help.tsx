@@ -24,8 +24,12 @@ import {
   Home,
   ShoppingCart,
   Wrench,
+  Loader2,
 } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
+import { useAuth } from '@/lib/auth-context'
+import { useHousehold } from '@/lib/household-context'
+import { supabase } from '@/lib/supabase'
 import {
   helpCategories,
   helpGuides,
@@ -47,7 +51,9 @@ function normalizeText(text: string): string {
 
 export default function Help() {
   const router = useRouter()
-  const { toast } = useToast()
+  const { success: toastSuccess, error: toastError } = useToast()
+  const { user } = useAuth()
+  const { activeHousehold } = useHousehold()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
@@ -58,8 +64,10 @@ export default function Help() {
   const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({})
 
   // Support Form State
-  const [form, setForm] = useState({ category: 'General', message: '', email: '' })
+  const [form, setForm] = useState({ category: 'General', message: '' })
   const [sent, setSent] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const toggleGuide = (id: string) => {
     setOpenGuides(prev => ({ ...prev, [id]: !prev[id] }))
@@ -78,14 +86,62 @@ export default function Help() {
     setSelectedCategory('all')
   }
 
-  const sendForm = (e: React.FormEvent) => {
+  const sendForm = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.message.trim()) {
-      toast('Por favor, describí tu consulta antes de enviar.')
+    if (isSubmitting) return
+
+    const trimmedMessage = form.message.trim()
+    if (!trimmedMessage) {
+      toastError('Por favor, describí tu consulta antes de enviar.')
       return
     }
-    setSent(true)
-    toast('Consulta enviada. El equipo de soporte o tu administrador te responderán pronto.')
+
+    setSubmitError(null)
+    setIsSubmitting(true)
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession()
+      const accessToken = sessionData.session?.access_token
+      if (!accessToken) {
+        const authMessage = 'Tu sesión expiró. Vuelve a iniciar sesión para enviar la consulta.'
+        setSubmitError(authMessage)
+        toastError(authMessage)
+        return
+      }
+
+      const response = await fetch('/api/support', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          name: user?.profile?.name || user?.email?.split('@')[0] || 'Usuario',
+          email: user?.email || '',
+          household: activeHousehold?.name || 'Ninguno',
+          category: form.category,
+          message: trimmedMessage,
+        }),
+      })
+
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null
+      if (!response.ok || !data?.ok) {
+        const errorMessage = data?.error || 'No se pudo enviar la consulta. Intenta nuevamente más tarde.'
+        setSubmitError(errorMessage)
+        toastError(errorMessage)
+        return
+      }
+
+      setSent(true)
+      setForm({ category: 'General', message: '' })
+      toastSuccess('Consulta enviada. El equipo de soporte te responderá pronto.')
+    } catch {
+      const errorMessage = 'Error de conexión al enviar la consulta. Intenta nuevamente.'
+      setSubmitError(errorMessage)
+      toastError(errorMessage)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   // Filtered Guides
@@ -614,7 +670,8 @@ export default function Help() {
                     type="button"
                     onClick={() => {
                       setSent(false)
-                      setForm({ category: 'General', message: '', email: '' })
+                      setSubmitError(null)
+                      setForm({ category: 'General', message: '' })
                     }}
                     className="mt-4 text-[12px] text-olive dark:text-dark-olive hover:underline"
                   >
@@ -629,8 +686,9 @@ export default function Help() {
                     </label>
                     <select
                       value={form.category}
+                      disabled={isSubmitting}
                       onChange={e => setForm(p => ({ ...p, category: e.target.value }))}
-                      className="w-full px-3 py-2 border border-line dark:border-dark-line rounded-[4px] text-[13px] text-ink dark:text-dark-ink bg-surface dark:bg-dark-surface focus:outline-none focus:border-olive"
+                      className="w-full px-3 py-2 border border-line dark:border-dark-line rounded-[4px] text-[13px] text-ink dark:text-dark-ink bg-surface dark:bg-dark-surface focus:outline-none focus:border-olive disabled:opacity-60"
                     >
                       {['General', 'Gastos y Presupuestos', 'Tareas', 'Hogar y Miembros', 'Compras e Inventario', 'Mantenimiento', 'Documentos', 'Reportes'].map(c => (
                         <option key={c}>{c}</option>
@@ -643,18 +701,39 @@ export default function Help() {
                     </label>
                     <textarea
                       required
+                      disabled={isSubmitting}
                       value={form.message}
-                      onChange={e => setForm(p => ({ ...p, message: e.target.value }))}
+                      onChange={e => {
+                        if (submitError) setSubmitError(null)
+                        setForm(p => ({ ...p, message: e.target.value }))
+                      }}
                       placeholder="Describe qué estabas intentando hacer..."
                       rows={4}
-                      className="w-full px-3 py-2.5 border border-line dark:border-dark-line rounded-[4px] text-[13px] text-ink dark:text-dark-ink bg-surface dark:bg-dark-surface placeholder:text-muted/40 focus:outline-none focus:border-olive resize-none"
+                      className="w-full px-3 py-2.5 border border-line dark:border-dark-line rounded-[4px] text-[13px] text-ink dark:text-dark-ink bg-surface dark:bg-dark-surface placeholder:text-muted/40 focus:outline-none focus:border-olive resize-none disabled:opacity-60"
                     />
                   </div>
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="border border-terracotta/40 bg-terracotta-bg/50 text-terracotta dark:border-dark-terracotta/40 dark:text-dark-terracotta text-[12px] px-3 py-2 rounded-[4px]"
+                    >
+                      {submitError}
+                    </div>
+                  )}
                   <button
                     type="submit"
-                    className="w-full flex items-center justify-center gap-2 py-2.5 bg-ink dark:bg-dark-ink text-surface dark:text-dark-bg rounded-[4px] text-[13px] font-medium hover:opacity-85 transition-opacity cursor-pointer"
+                    disabled={isSubmitting}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 bg-ink dark:bg-dark-ink text-surface dark:text-dark-bg rounded-[4px] text-[13px] font-medium hover:opacity-85 transition-opacity cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Send size={13} /> Enviar consulta
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin" /> Enviando...
+                      </>
+                    ) : (
+                      <>
+                        <Send size={13} /> Enviar consulta
+                      </>
+                    )}
                   </button>
                 </form>
               )}
